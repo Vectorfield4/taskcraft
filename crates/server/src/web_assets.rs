@@ -74,9 +74,13 @@ async fn render_index(db: &PgPool, html: &[u8]) -> Response {
             None
         });
     let favicon = settings.as_ref().map(crate::features::favicon_url).unwrap_or_else(|| "/favicon.svg".into());
-    let html =
-        String::from_utf8_lossy(html).replacen(r#"<link rel="icon" href="/api/workspace/favicon" />"#, &format!(r#"<link rel="icon" href="{favicon}" />"#), 1);
-    ([(header::CACHE_CONTROL, "no-store")], axum::response::Html(html)).into_response()
+    // made fresh for each request, so there's nothing to keep; no-cache (not no-store) leaves the back/forward cache working
+    ([(header::CACHE_CONTROL, REVALIDATE)], axum::response::Html(with_favicon(&String::from_utf8_lossy(html), &favicon))).into_response()
+}
+
+/// The app HTML with `favicon` as its icon (index.html links the placeholder `/api/workspace/favicon`).
+fn with_favicon(html: &str, favicon: &str) -> String {
+    html.replacen(r#"href="/api/workspace/favicon""#, &format!(r#"href="{favicon}""#), 1)
 }
 
 async fn disk_cache_headers(req: Request, next: Next) -> Response {
@@ -115,6 +119,14 @@ async fn embedded(State(db): State<PgPool>, req: Request) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Both ways of serving the app (from disk and embedded in the binary) put the icon in through this.
+    #[test]
+    fn the_app_html_links_the_workspace_favicon() {
+        let html = with_favicon(include_str!("../../../web/index.html"), "/api/workspace/favicon?v=42");
+        assert!(html.contains(r#"<link rel="icon" href="/api/workspace/favicon?v=42""#), "{html}");
+        assert_eq!(html.matches("rel=\"icon\"").count(), 1);
+    }
 
     #[test]
     fn hashed_assets_are_immutable_the_rest_revalidates() {

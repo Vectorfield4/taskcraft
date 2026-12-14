@@ -81,7 +81,9 @@ export function Logo({ name, src }: { name?: string; src?: string }) {
 /** Before sign-in, the same public workspace image is available as the browser favicon. */
 export function SignInBrand() {
   const branding = useSetup().data?.branding
-  return <Logo name={branding?.name} src={branding?.favicon} />
+  // without a logo of its own the workspace keeps TaskCraft's mark, drawn in the accent colour
+  const src = branding?.favicon && branding.favicon !== '/favicon.svg' ? branding.favicon : undefined
+  return <Logo name={branding?.name} src={src} />
 }
 
 /** A person's initials on their colour. `decorative` when their name is written next to it. */

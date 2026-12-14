@@ -96,7 +96,7 @@ async fn features_announcement_and_logo() {
     assert!(favicon.starts_with("/api/workspace/favicon?v="), "{favicon}");
     for path in ["/", "/index.html", "/issues/WEB-1"] {
         let r = reqwest::get(format!("{}{path}", app.base)).await.unwrap().error_for_status().unwrap();
-        assert_eq!(r.headers()["cache-control"], "no-store");
+        assert_eq!(r.headers()["cache-control"], "no-cache");
         assert!(r.text().await.unwrap().contains(&format!(r#"<link rel="icon" href="{favicon}""#)), "{path}");
     }
     let r = reqwest::get(format!("{}{favicon}", app.base)).await.unwrap();
