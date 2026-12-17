@@ -631,7 +631,7 @@ test('customers: a project belongs to one, time is reported and priced per custo
   await page.getByLabel('Rate per hour').fill('150')
   await a11y(page, '.adm-card')
   await page.getByRole('button', { name: 'Save billing settings' }).click()
-  await expect(page.getByText('Saved')).toBeVisible()
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   // the report by customer, with what the time is worth
   await page.goto('/time-report?group=customer')
   const row = page.locator('tr.tr-row', { hasText: 'Acme Ltd' })
@@ -655,7 +655,7 @@ test('assets: a set with a type, assets, what depends on what, and an issue abou
   await setup.getByRole('button', { name: 'Add a field' }).click()
   await setup.getByLabel('Field name').fill('Serial')
   await setup.getByRole('button', { name: 'Save fields' }).click()
-  await expect(page.getByText('Saved')).toBeVisible()
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   await a11y(page, '[role=dialog]')
   await setup.getByRole('button', { name: 'Done' }).click()
   // two assets
