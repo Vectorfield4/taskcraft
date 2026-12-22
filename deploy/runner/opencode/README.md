@@ -53,14 +53,12 @@ Take a fresh TaskCraft backup immediately before upgrading. The already verified
 ```powershell
 # Run from the TaskCraft feature worktree.
 $composeFile = 'C:\repos\TaskCraft\docker-compose.yml'
-$previousImage = docker inspect taskcraft-taskcraft-1 --format '{{.Image}}'
-docker image tag $previousImage taskcraft:before-agent-support
 docker build -t taskcraft:latest -f Dockerfile .
 docker compose -p taskcraft -f $composeFile up -d --no-deps --no-build taskcraft
 docker compose -p taskcraft -f $composeFile ps taskcraft
 ```
 
-The last command replaces only the TaskCraft app container and briefly interrupts the web app. It does not recreate PostgreSQL, the app data volume, or the existing OpenCode containers. Keep `taskcraft:before-agent-support` for rollback; do not run `docker compose down -v`.
+The `up` command replaces only the TaskCraft app container and briefly interrupts the web app. It does not recreate PostgreSQL, the app data volume, or the existing OpenCode containers. Do not run `docker compose down -v`.
 
 ## Start and stop
 
