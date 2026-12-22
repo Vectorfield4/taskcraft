@@ -33,7 +33,8 @@ publication before the article pipeline proceeds past discovery.
 - Title: `Кандидаты новостей робототехники — {date}`
 - Labels: `news`, `editorial`
 - Assignee: `Hellorobot News Collector`
-- Schedule: daily at 08:00, `Europe/Moscow` (proposed; confirm the cadence)
+- Schedule: daily, including weekends, at 08:00 in `Europe/Moscow`
+- Schedule JSON: `{"every":"day","at":"08:00","tz":"Europe/Moscow"}`
 - Description:
 
   > Собери и отфильтруй кандидатов новостей робототехники за скользящий месяц
