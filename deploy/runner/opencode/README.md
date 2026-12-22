@@ -44,6 +44,24 @@ TaskCraft service published on the host.
 
 Registration stores the resulting runner token in the dedicated `runner-config` named volume. It does not change TaskCraft data. The one-time registration token is supplied only to the registration command and is not stored in Compose configuration.
 
+## Apply the TaskCraft server update
+
+The runner scope also needs the TaskCraft server migration and UI. For the current local Compose installation, build the server image from this feature worktree, then recreate only the TaskCraft application service with the existing Compose file. The database and `/data` named volumes stay attached; the app applies migrations on startup. Keep the one-time registration step above separate from this server update.
+
+Take a fresh TaskCraft backup immediately before upgrading. The already verified restore drill for this feature is useful evidence, but a fresh archive captures issues and attachments added since that drill.
+
+```powershell
+# Run from the TaskCraft feature worktree.
+$composeFile = 'C:\repos\TaskCraft\docker-compose.yml'
+$previousImage = docker inspect taskcraft-taskcraft-1 --format '{{.Image}}'
+docker image tag $previousImage taskcraft:before-agent-support
+docker build -t taskcraft:latest -f Dockerfile .
+docker compose -p taskcraft -f $composeFile up -d --no-deps --no-build taskcraft
+docker compose -p taskcraft -f $composeFile ps taskcraft
+```
+
+The last command replaces only the TaskCraft app container and briefly interrupts the web app. It does not recreate PostgreSQL, the app data volume, or the existing OpenCode containers. Keep `taskcraft:before-agent-support` for rollback; do not run `docker compose down -v`.
+
 ## Start and stop
 
 ```powershell
