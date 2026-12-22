@@ -1,0 +1,46 @@
+name: taskcraft-opencode-runner
+
+services:
+  opencode-runner:
+    image: taskcraft-opencode-runner:local
+    build:
+      context: ../../..
+      dockerfile: deploy/runner/opencode/Dockerfile
+    environment:
+      TASKCRAFT_RUNNER_CONFIG: /var/lib/taskcraft-runner/config.json
+      OPENCODE_MODEL: ${OPENCODE_MODEL:-opencode-go/deepseek-v4.1-flash}
+      OPENCODE_RUNTIME_DIR: /run/opencode
+      HOME: /run/opencode/home
+      XDG_CONFIG_HOME: /run/opencode/config
+      XDG_DATA_HOME: /run/opencode/data
+      XDG_STATE_HOME: /run/opencode/state
+      XDG_CACHE_HOME: /run/opencode/cache
+    volumes:
+      - runner-config:/var/lib/taskcraft-runner
+      - type: bind
+        source: ${OPENCODE_AUTH_FILE:?Set OPENCODE_AUTH_FILE to a dedicated auth.json seed}
+        target: /run/opencode-auth/auth.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${VECTORFIELD_SKILLS_ROOT:?Set VECTORFIELD_SKILLS_ROOT to C:/repos/skills}/skills
+        target: /skills/skills
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${VECTORFIELD_SKILLS_ROOT:?Set VECTORFIELD_SKILLS_ROOT to C:/repos/skills}/agent
+        target: /skills/agent
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /run/opencode:rw,nosuid,nodev,size=256m,uid=10001,gid=10001,mode=0700
+      - /tmp:rw,nosuid,nodev,size=2g,mode=1777
+    restart: unless-stopped
+    init: true
+    command: ["run", "--once", "--command", "/usr/local/bin/taskcraft-run-opencode"]
+
+volumes:
+  runner-config:

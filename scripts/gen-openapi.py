@@ -3694,7 +3694,8 @@ A_AGENT_INPUT = {"name": txt, "handle": d(txt, "2 to 30 lower-case letters, digi
 op("get", "/admin/agents", "listAgents", "Administration", "AI agents, runners and the repositories agents can work in (workspace admins)",
    res=ok(obj({"agents": arr(obj({**A_AGENT_INPUT, "id": uuid, "userId": d(uuid, "its account: give it project roles like anyone"), "repository": ntxt("owner/name"),
                                     "runs": num, "activeRuns": num, "tokensIn": num, "tokensOut": num}, ["id", "userId", "name", "handle", "state"])),
-               "runners": arr(obj({"id": uuid, "name": txt, "registeredAt": null(dt), "lastSeenAt": null(dt), "createdAt": dt}, ["id", "name"])),
+               "runners": arr(obj({"id": uuid, "name": txt, "agentId": nuuid("agent this runner is pinned to; null means general-purpose"),
+                                    "agentName": ntxt("the pinned agent's name"), "registeredAt": null(dt), "lastSeenAt": null(dt), "createdAt": dt}, ["id", "name", "agentId", "agentName"])),
                "repositories": arr(obj({"id": uuid, "repo": txt, "projectKey": txt, "defaultBranch": ntxt()}, ["id", "repo"])),
                "modelConfigured": d(boolean, "the server has a model (TASKCRAFT_AI_PROVIDER): agents need one"), "serverUrl": uri}, ["agents", "runners", "repositories", "modelConfigured"])))
 op("post", "/admin/agents", "createAgent", "Administration", "Define an AI agent (workspace admins)",
@@ -3704,7 +3705,8 @@ op("patch", "/admin/agents/{id}", "updateAgent", "Administration", "Change an ag
 op("delete", "/admin/agents/{id}", "removeAgent", "Administration", "Remove an agent (workspace admins)", desc="Its account is deactivated: what it wrote stays.", res=NO)
 op("get", "/admin/agents/{id}/runs", "listAgentRuns", "Administration", "An agent's runs with the tokens they took (latest 100)", desc="Workspace admins.", res=ok(arr(S("AgentRun"))))
 op("post", "/admin/agent-runners", "addAgentRunner", "Administration", "Add a runner (workspace admins)",
-   desc="The answer has the one-time registration token for `taskcraft-runner register`.", req=body(obj({"name": txt}, ["name"])),
+   desc="Pin with agentId; general-purpose runners skip pinned agents. Returns a one-time registration token.",
+   req=body(obj({"name": txt, "agentId": nuuid("pin to this workspace agent; omit or pass null for a general-purpose runner")}, ["name"])),
    res=created(obj({"id": uuid, "registrationToken": txt}, ["id", "registrationToken"])))
 op("delete", "/admin/agent-runners/{id}", "removeAgentRunner", "Administration", "Remove a runner (workspace admins)", res=NO)
 op("get", "/issues/{key}/agent-runs", "listIssueAgentRuns", "Issues", "The AI agents' work on an issue, latest first", res=ok(arr(S("AgentRun"))))

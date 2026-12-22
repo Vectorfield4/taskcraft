@@ -1,6 +1,9 @@
-target/
+.git
+.worktrees/
 data/
+target/
 web/node_modules/
 web/dist/
 e2e/node_modules/
+.env*
 .playwright-mcp/

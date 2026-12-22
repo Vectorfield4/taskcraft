@@ -27,7 +27,11 @@ did; when the issue is a question that needs no change, the answer is the commen
   touch `migrations/`"), the repository and base branch. It starts as **being tried out**: only
   workspace admins can start it. Try it on an issue, read what it does, then set *Who can start
   it* to everyone — or turn it off.
-- **Add a runner**: you get a one-time registration token and the two commands:
+- **Add a runner**: choose an agent to pin this runner to, or leave it general-purpose. A pinned
+  runner claims only that agent's work, so it can have its own container, OpenCode setup and
+  repository checkout. A general-purpose runner claims work for agents without any pinned runner;
+  it skips agents that have one. Existing runners remain general-purpose. Removing an agent also
+  removes its pinned runners. You get a one-time registration token and the two commands:
 
   ```bash
   taskcraft-runner register --server https://tasks.example.com --token tcr_reg_…
@@ -47,6 +51,10 @@ did; when the issue is a question that needs no change, the answer is the commen
 
 Give the agent's account the project roles it needs: *member* in the projects whose issues it
 should take. It never starts on an issue it can't see.
+
+To start an active agent automatically on new issues in a project, set the project's **Default
+assignee** to that agent. Existing issues stay unchanged and can be assigned individually. A
+recurring issue template can set `assigneeId` to assign only the issues it generates.
 
 ## How a run goes
 

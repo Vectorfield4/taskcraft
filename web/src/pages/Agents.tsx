@@ -31,6 +31,8 @@ interface Runner {
   name: string
   registeredAt: string | null
   lastSeenAt: string | null
+  agentId: string | null
+  agentName: string | null
 }
 
 interface AgentsPage {
@@ -129,6 +131,9 @@ export default function AgentsTab() {
                   <span className="spacer" />
                   <button className="icon-btn icon-btn-sm" title={t('Remove')} aria-label={t('Remove {name}', { name: r.name })} onClick={() => setRemovingRunner(r)}><Trash size={14} /></button>
                 </div>
+                <div className="adm-hook-events">
+                  <span className="label-chip">{r.agentName ? t('Agent: {name}', { name: r.agentName }) : t('All unpinned agents (general runner)')}</span>
+                </div>
               </div>
             ))}
           </div>
@@ -137,7 +142,7 @@ export default function AgentsTab() {
 
       {editing && d && <AgentDialog agent={editing === 'new' ? null : editing} page={d} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh() }} />}
       {runsOf && <RunsDialog agent={runsOf} onClose={() => setRunsOf(null)} />}
-      {addingRunner && d && <RunnerDialog serverUrl={d.serverUrl} onClose={() => { setAddingRunner(false); refresh() }} />}
+      {addingRunner && d && <RunnerDialog serverUrl={d.serverUrl} agents={d.agents} onClose={() => { setAddingRunner(false); refresh() }} />}
       {removing && (
         <Confirm
           title={t('Remove {name}?', { name: removing.name })}
@@ -244,9 +249,10 @@ function AgentDialog({ agent, page, onClose, onSaved }: { agent: Agent | null; p
   )
 }
 
-function RunnerDialog({ serverUrl, onClose }: { serverUrl: string; onClose: () => void }) {
+function RunnerDialog({ serverUrl, agents, onClose }: { serverUrl: string; agents: Agent[]; onClose: () => void }) {
   const toast = useToast()
   const [name, setName] = useState('')
+  const [agentId, setAgentId] = useState('')
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -254,7 +260,7 @@ function RunnerDialog({ serverUrl, onClose }: { serverUrl: string; onClose: () =
     setBusy(true)
     setErr('')
     try {
-      setToken((await api.post<{ registrationToken: string }>('/admin/agent-runners', { name: name.trim() })).registrationToken)
+      setToken((await api.post<{ registrationToken: string }>('/admin/agent-runners', { name: name.trim(), agentId: agentId || null })).registrationToken)
     } catch (e) {
       setErr((e as Error).message)
     }
@@ -274,10 +280,20 @@ function RunnerDialog({ serverUrl, onClose }: { serverUrl: string; onClose: () =
       )}
     >
       {!token ? (
-        <div className="field">
-          <label htmlFor="ag-runner">{t('Name')}</label>
-          <input id="ag-runner" className="input" maxLength={60} autoFocus value={name} placeholder={t('e.g. build-box')} onChange={(e) => setName(e.target.value)} />
-        </div>
+        <>
+          <div className="field">
+            <label htmlFor="ag-runner">{t('Name')}</label>
+            <input id="ag-runner" className="input" maxLength={60} autoFocus value={name} placeholder={t('e.g. build-box')} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="ag-runner-agent">{t('Runner scope')}</label>
+            <select id="ag-runner-agent" className="select" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+              <option value="">{t('All unpinned agents (general runner)')}</option>
+              {agents.map((a) => <option key={a.id} value={a.id}>{a.name} (@{a.handle})</option>)}
+            </select>
+            <span className="field-hint">{t('Pinned agents’ work goes only to their runner; a general runner handles unpinned agents.')}</span>
+          </div>
+        </>
       ) : (
         <>
           <p style={{ marginTop: 0 }}>{t('On the machine that will do the work, register the runner with this one-time token and start it. The token isn’t shown again.')}</p>

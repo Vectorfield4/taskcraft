@@ -16221,6 +16221,17 @@ paths:
                           format: uuid
                         name:
                           type: string
+                        agentId:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                          description: agent this runner is pinned to; null means general-purpose
+                        agentName:
+                          type:
+                          - string
+                          - 'null'
+                          description: the pinned agent's name
                         registeredAt:
                           type:
                           - string
@@ -16237,6 +16248,8 @@ paths:
                       required:
                       - id
                       - name
+                      - agentId
+                      - agentName
                   repositories:
                     type: array
                     items:
@@ -16470,7 +16483,7 @@ paths:
       - Administration
       summary: Add a runner (workspace admins)
       operationId: addAgentRunner
-      description: The answer has the one-time registration token for `taskcraft-runner register`.
+      description: Pin with agentId; general-purpose runners skip pinned agents. Returns a one-time registration token.
       requestBody:
         required: true
         content:
@@ -16480,6 +16493,12 @@ paths:
               properties:
                 name:
                   type: string
+                agentId:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                  description: pin to this workspace agent; omit or pass null for a general-purpose runner
               required:
               - name
       responses:

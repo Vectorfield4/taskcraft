@@ -288,8 +288,8 @@ pub async fn list(State(state): State<AppState>, CurrentUser(user): CurrentUser)
     .bind(user.workspace_id)
     .fetch_all(&state.db)
     .await?;
-    let runners: Vec<(Uuid, String, Option<DateTime<Utc>>, Option<DateTime<Utc>>, DateTime<Utc>)> =
-        sqlx::query_as("SELECT id, name, registered_at, last_seen_at, created_at FROM agent_runners WHERE workspace_id = $1 ORDER BY created_at")
+    let runners: Vec<(Uuid, String, Option<Uuid>, Option<String>, Option<DateTime<Utc>>, Option<DateTime<Utc>>, DateTime<Utc>)> =
+        sqlx::query_as("SELECT r.id, r.name, r.agent_id, u.name, r.registered_at, r.last_seen_at, r.created_at FROM agent_runners r LEFT JOIN agents a ON a.id = r.agent_id LEFT JOIN users u ON u.id = a.user_id WHERE r.workspace_id = $1 ORDER BY r.created_at")
             .bind(user.workspace_id)
             .fetch_all(&state.db)
             .await?;
@@ -304,7 +304,7 @@ pub async fn list(State(state): State<AppState>, CurrentUser(user): CurrentUser)
             "id": id, "userId": uid, "name": name, "handle": handle, "instructions": instructions, "model": model, "integrationId": integration, "baseBranch": base, "state": st,
             "repository": repo.as_deref().map(crate::git::repo_name), "runs": runs, "activeRuns": active, "tokensIn": tin, "tokensOut": tout,
         })).collect::<Vec<_>>(),
-        "runners": runners.iter().map(|(id, name, registered, seen, created)| json!({"id": id, "name": name, "registeredAt": registered, "lastSeenAt": seen, "createdAt": created})).collect::<Vec<_>>(),
+        "runners": runners.iter().map(|(id, name, agent_id, agent_name, registered, seen, created)| json!({"id": id, "name": name, "agentId": agent_id, "agentName": agent_name, "registeredAt": registered, "lastSeenAt": seen, "createdAt": created})).collect::<Vec<_>>(),
         "repositories": repos.iter().map(|(id, url, project, base)| json!({"id": id, "repo": crate::git::repo_name(url), "projectKey": project, "defaultBranch": base})).collect::<Vec<_>>(),
         // without a model on the server no agent can think
         "modelConfigured": crate::ai::configured(&state),
@@ -428,22 +428,39 @@ pub async fn runs(State(state): State<AppState>, CurrentUser(user): CurrentUser,
     Ok(Json(json!(rows.iter().map(|r| run_json(r, true)).collect::<Vec<_>>())))
 }
 
-/// `POST /admin/agent-runners` `{name}`: a runner to be; the answer has its one-time registration token.
+/// `POST /admin/agent-runners` `{name, agentId?}`: a runner to be; the answer has its one-time registration token.
 pub async fn add_runner(State(state): State<AppState>, CurrentUser(user): CurrentUser, Json(req): Json<Value>) -> ApiResult<(StatusCode, Json<Value>)> {
     require_admin(&user)?;
     let name: String =
         req["name"].as_str().map(str::trim).filter(|n| !n.is_empty()).ok_or_else(|| ApiError::bad("give the runner a name"))?.chars().take(60).collect();
+    let agent_id: Option<Uuid> = match req.get("agentId") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value)) => {
+            let id = value.parse::<Uuid>().map_err(|_| ApiError::bad("agentId is an agent's id in this workspace"))?;
+            let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM agents WHERE id = $1 AND workspace_id = $2)")
+                .bind(id)
+                .bind(user.workspace_id)
+                .fetch_one(&state.db)
+                .await?;
+            if !exists {
+                return Err(ApiError::bad("agentId is an agent's id in this workspace"));
+            }
+            Some(id)
+        }
+        Some(_) => return Err(ApiError::bad("agentId is an agent's id in this workspace, or null for a general runner")),
+    };
     let token = format!("{RUNNER_PREFIX}reg_{}", random_token());
     let id = new_id();
-    sqlx::query("INSERT INTO agent_runners (id, workspace_id, name, token_hash, created_by) VALUES ($1, $2, $3, $4, $5)")
+    sqlx::query("INSERT INTO agent_runners (id, workspace_id, name, agent_id, token_hash, created_by) VALUES ($1, $2, $3, $4, $5, $6)")
         .bind(id)
         .bind(user.workspace_id)
         .bind(&name)
+        .bind(agent_id)
         .bind(token_hash(&token))
         .bind(user.id)
         .execute(&state.db)
         .await?;
-    audit(&state, user.workspace_id, Some(user.id), "agent.runner.added", Some(name), json!({})).await;
+    audit(&state, user.workspace_id, Some(user.id), "agent.runner.added", Some(name), json!({"agent": agent_id})).await;
     Ok((StatusCode::CREATED, Json(json!({"id": id, "registrationToken": token}))))
 }
 
@@ -497,24 +514,29 @@ pub async fn register(State(state): State<AppState>, Json(req): Json<Value>) -> 
 /// takes to work on it — or 204 when nothing waits.
 pub async fn claim(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
     let token = bearer(&headers, RUNNER_PREFIX)?;
-    let runner: Option<(Uuid, Uuid)> =
-        sqlx::query_as("UPDATE agent_runners SET last_seen_at = now() WHERE token_hash = $1 AND registered_at IS NOT NULL RETURNING id, workspace_id")
+    let runner: Option<(Uuid, Uuid, Option<Uuid>)> =
+        sqlx::query_as("UPDATE agent_runners SET last_seen_at = now() WHERE token_hash = $1 AND registered_at IS NOT NULL RETURNING id, workspace_id, agent_id")
             .bind(token_hash(&token))
             .fetch_optional(&state.db)
             .await?;
-    let (runner, workspace) = runner.ok_or(ApiError::Unauthorized)?;
+    let (runner, workspace, agent_scope) = runner.ok_or(ApiError::Unauthorized)?;
     if !crate::features::on(&state, workspace, "agents").await {
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
     let run_token = format!("{RUN_PREFIX}{}", random_token());
     let run: Option<(Uuid, Uuid, Uuid, Option<String>, String)> = sqlx::query_as(
         "UPDATE agent_runs SET state = 'running', runner_id = $2, token_hash = $3, started_at = now(), heartbeat_at = now()
-          WHERE id = (SELECT id FROM agent_runs WHERE workspace_id = $1 AND state = 'queued' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+          WHERE id = (SELECT r.id FROM agent_runs r WHERE r.workspace_id = $1 AND r.state = 'queued'
+                       AND (r.agent_id = $4 OR ($4::uuid IS NULL AND NOT EXISTS (
+                           SELECT 1 FROM agent_runners pinned WHERE pinned.workspace_id = r.workspace_id AND pinned.agent_id = r.agent_id
+                       )))
+                       ORDER BY r.created_at LIMIT 1 FOR UPDATE OF r SKIP LOCKED)
           RETURNING id, agent_id, issue_id, prompt, trigger",
     )
     .bind(workspace)
     .bind(runner)
     .bind(token_hash(&run_token))
+    .bind(agent_scope)
     .fetch_optional(&state.db)
     .await?;
     let Some((run, agent, issue, prompt, trigger)) = run else { return Ok(StatusCode::NO_CONTENT.into_response()) };
